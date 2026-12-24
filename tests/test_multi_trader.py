@@ -57,7 +57,7 @@ class MultiTraderConfigurationTests(unittest.TestCase):
             order_update_time=1794783638495,
         )
 
-        message = render_event(event, settings)
+        _, message = render_event(event, settings)
         self.assertIn("交易员：Sky株式会社", message)
         self.assertIn("交易对：TSLAUSDT", message)
         self.assertIn("操作方向：开空（空）", message)
@@ -91,7 +91,7 @@ class MultiTraderConfigurationTests(unittest.TestCase):
             order_update_time=1794838614665,
         )
 
-        message = render_event(event, settings)
+        _, message = render_event(event, settings)
         self.assertIn("操作方向：开多（多）", message)
         self.assertIn("成交价格：86.1 USDT", message)
         self.assertIn("成交数量：24.64", message)
@@ -133,7 +133,7 @@ class MultiTraderConfigurationTests(unittest.TestCase):
             order_update_time=1794919527650,
         )
 
-        message = render_event(event, settings)
+        _, message = render_event(event, settings)
         self.assertIn("交易员：Luke2019", message)
         self.assertIn(
             "操作方向：做空（开平待确认）",
