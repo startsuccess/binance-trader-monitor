@@ -41,6 +41,18 @@ class LeaderboardDiscoveryTests(unittest.TestCase):
         self.assertEqual(first_payload["dataType"], "ROI")
         self.assertEqual(first_payload["portfolioType"], "PUBLIC")
 
+    def test_rejects_partial_leaderboard_results(self) -> None:
+        client = BinanceClient("0")
+        responses = [
+            {"list": [{"leadPortfolioId": "1001", "nickname": "Alpha"}]},
+            BinanceError("temporary failure"),
+            {"list": []},
+            {"list": []},
+        ]
+        with patch.object(client, "_request", side_effect=responses):
+            with self.assertRaises(BinanceError):
+                client.fetch_ranked_traders(top_n=10)
+
     def test_rejects_invalid_top_n(self) -> None:
         with self.assertRaises(ValueError):
             BinanceClient("0").fetch_ranked_traders(top_n=30)
