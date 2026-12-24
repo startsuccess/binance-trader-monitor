@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import tempfile
+import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
@@ -140,6 +141,12 @@ ROWS = {
     },
 }
 
+# Keep fixture operations inside the production five-minute notification window.
+_fixture_now = int(time.time() * 1000)
+for _row in ROWS.values():
+    _row["orderTime"] = _fixture_now - 60_000
+    _row["orderUpdateTime"] = _fixture_now - 60_000
+
 
 def make_settings(directory: Path) -> tuple[Settings, ...]:
     return tuple(
@@ -192,8 +199,8 @@ class MonitorTests(unittest.TestCase):
             def fetch(client):
                 return current[client.portfolio_id]
 
-            def capture(notifier, event):
-                sent.append((notifier.settings.portfolio_id, event))
+            def capture(notifier, events):
+                sent.extend((notifier.settings.portfolio_id, event) for event in events)
 
             with (
                 patch(
@@ -202,7 +209,7 @@ class MonitorTests(unittest.TestCase):
                     side_effect=fetch,
                 ),
                 patch(
-                    "yingcapital_monitor.app.GmailNotifier.send_gmail",
+                    "yingcapital_monitor.app.GmailNotifier.send_gmail_batch",
                     autospec=True,
                     side_effect=capture,
                 ),
@@ -330,7 +337,7 @@ class MonitorTests(unittest.TestCase):
                 self.assertEqual(run_monitor(settings), 0)
                 self.assertEqual(run_monitor(settings), 0)
                 send.assert_called_once()
-                self.assertEqual(send.call_args.args[0].operation_time, cutoff + 1)
+                self.assertEqual(send.call_args.args[0][0].operation_time, cutoff + 1)
 
             state = load_state(settings.state_path, settings.portfolio_id)
             self.assertEqual(state.initialized_at, baseline.initialized_at)
