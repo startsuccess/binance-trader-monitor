@@ -75,7 +75,7 @@ def _merge_seen(old: list[str], current: list[str]) -> list[str]:
 
 def run_monitor(settings: Settings) -> int:
     state = load_state(settings.state_path, settings.portfolio_id)
-    notifier = TelegramNotifier(settings)
+    notifier = GmailNotifier(settings)
     cutoff = settings.notify_after_ms
     if cutoff is not None:
         state.pending = [
@@ -194,7 +194,7 @@ def run_monitor(settings: Settings) -> int:
         return 1 if delivery_errors else 0
 
     LOGGER.info(
-        "[%s] 检测到 %d 条新增真实操作记录，准备发送 Telegram",
+        "[%s] 检测到 %d 条新增真实操作记录，准备发送 Gmail",
         settings.trader_name,
         len(new_orders),
     )
@@ -314,6 +314,8 @@ def main(argv: list[str] | None = None) -> int:
         settings_list = Settings.all_from_env(
             require_notifications=not args.check_api
         )
+        if not settings_list:
+            raise ValueError("没有启用的交易员；请先验证项目 ID 并启用监控")
         if args.check_api:
             return check_apis(settings_list)
         if args.test_notification:
