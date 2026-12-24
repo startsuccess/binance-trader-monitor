@@ -323,7 +323,7 @@ class MonitorTests(unittest.TestCase):
                     ],
                 ),
                 patch(
-                    "yingcapital_monitor.app.GmailNotifier.send_gmail"
+                    "yingcapital_monitor.app.GmailNotifier.send_gmail_batch"
                 ) as send,
             ):
                 self.assertEqual(run_monitor(original), 0)
@@ -371,7 +371,7 @@ class MonitorTests(unittest.TestCase):
                     return_value=live_snapshot,
                 ),
                 patch(
-                    "yingcapital_monitor.app.GmailNotifier.send_gmail"
+                    "yingcapital_monitor.app.GmailNotifier.send_gmail_batch"
                 ) as send,
             ):
                 self.assertEqual(run_monitor(configured), 0)
@@ -407,7 +407,7 @@ class MonitorTests(unittest.TestCase):
                     "yingcapital_monitor.app.BinanceClient.fetch_operations",
                     side_effect=OperationDataUnavailable("data=null"),
                 ),
-                patch("yingcapital_monitor.app.GmailNotifier.send_gmail"),
+                patch("yingcapital_monitor.app.GmailNotifier.send_gmail_batch"),
             ):
                 self.assertEqual(run_monitor(configured), 1)
 
