@@ -17,7 +17,7 @@ STATE_VERSION = 3
 class PendingNotification:
     event: TradeEvent
     delivered: dict[str, bool] = field(
-        default_factory=lambda: {"telegram": False}
+        default_factory=lambda: {"gmail": False}
     )
 
     def to_dict(self) -> dict[str, Any]:
@@ -28,7 +28,7 @@ class PendingNotification:
         delivered = raw.get("delivered", {})
         return cls(
             event=TradeEvent.from_dict(raw["event"]),
-            delivered={"telegram": bool(delivered.get("telegram", False))},
+            delivered={"gmail": bool(delivered.get("gmail", delivered.get("telegram", False)))},
         )
 
 
