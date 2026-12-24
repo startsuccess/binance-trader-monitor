@@ -148,9 +148,46 @@ class BinanceClient:
             total = int(history.get("total", len(rows)))
         except (TypeError, ValueError):
             total = len(rows)
+
+        # Binance commonly returns more than one page of operation history.
+        # Fetch a bounded number of additional pages so a short outage or burst
+        # of activity is less likely to hide new records behind the first 100.
+        # The API's newest-first ordering means the first page remains the
+        # primary source; cap at 10 pages to avoid unbounded request volume.
+        all_rows = list(rows)
+        max_pages = 10
+        page_number = 2
+        while len(all_rows) < total and len(all_rows) < page_size * max_pages:
+            page = self._request(
+                "POST",
+                "lead-portfolio/order-history",
+                {
+                    "portfolioId": self.portfolio_id,
+                    "startTime": end_time - lookback_days * MILLISECONDS_PER_DAY,
+                    "endTime": end_time,
+                    "pageNumber": page_number,
+                    "pageSize": page_size,
+                },
+            )
+            if not isinstance(page, dict):
+                raise OperationDataUnavailable(
+                    f"操作记录第 {page_number} 页不可用；本轮不更新基准"
+                )
+            page_rows = page.get("list")
+            if not isinstance(page_rows, list) or not all(
+                isinstance(row, dict) for row in page_rows
+            ):
+                raise OperationDataUnavailable(
+                    f"操作记录第 {page_number} 页格式无效；本轮不更新基准"
+                )
+            if not page_rows:
+                break
+            all_rows.extend(page_rows)
+            page_number += 1
+
         return BinanceOperationsSnapshot(
             detail=detail,
-            order_rows=rows,
+            order_rows=all_rows,
             total=total,
             index_value=(
                 str(history["indexValue"])
@@ -221,8 +258,13 @@ class BinanceClient:
                     entry["periods"].add(period)
                     entry["metrics"].add(metric)
 
-        if successful_queries == 0:
-            raise BinanceError("所有排行榜请求均失败：" + ", ".join(query_errors))
+        expected_queries = len(periods) * len(metrics)
+        if successful_queries != expected_queries:
+            raise BinanceError(
+                "排行榜数据不完整："
+                f"成功 {successful_queries}/{expected_queries} 组；"
+                + ", ".join(query_errors)
+            )
 
         return [
             RankedTrader(
