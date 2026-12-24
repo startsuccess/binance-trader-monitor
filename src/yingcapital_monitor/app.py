@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import sys
+from pathlib import Path
 from datetime import datetime, timezone
 from decimal import Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -10,7 +12,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from .binance import BinanceClient, BinanceError, OperationDataUnavailable
 from .config import Settings
 from .models import ACTION_LABELS, TradeEvent, parse_orders
-from .notify import TelegramNotifier
+from .notify import GmailNotifier
 from .state import PendingNotification, load_state, save_state
 
 
@@ -35,22 +37,22 @@ def _deliver_pending(
     errors: list[str] = []
     for item in list(state.pending):
         event_id = item.event.event_id
-        if not item.delivered["telegram"]:
+        if not item.delivered.get("gmail", False):
             try:
-                notifier.send_telegram(item.event)
-                item.delivered["telegram"] = True
+                notifier.send_gmail(item.event)
+                item.delivered["gmail"] = True
                 save_state(settings.state_path, state)
                 LOGGER.info(
-                    "[%s] Telegram 已发送：action=%s symbol=%s event=%s",
+                    "[%s] Gmail 已发送：action=%s symbol=%s event=%s",
                     settings.trader_name,
                     ACTION_LABELS[item.event.action],
                     item.event.symbol,
                     event_id[:12],
                 )
             except Exception as error:
-                errors.append(f"Telegram {event_id}: {type(error).__name__}")
+                errors.append(f"Gmail {event_id}: {type(error).__name__}")
                 LOGGER.error(
-                    "[%s] Telegram 通知失败，将在下次运行重试："
+                    "[%s] Gmail 通知失败，将在下次运行重试："
                     "event=%s（详细错误已隐藏）",
                     settings.trader_name,
                     event_id[:12],
@@ -299,7 +301,7 @@ def build_parser() -> argparse.ArgumentParser:
     group.add_argument(
         "--test-notification",
         action="store_true",
-        help="仅发送一条 Telegram 连通性测试通知",
+        help="仅发送一封 Gmail 连通性测试邮件",
     )
     return parser
 
@@ -311,6 +313,18 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = build_parser().parse_args(argv)
     try:
+        if args.test_notification:
+            test_settings = Settings(
+                portfolio_id="0",
+                trader_name="Gmail 通知测试",
+                timezone=os.getenv("MONITOR_TIMEZONE", "Asia/Shanghai"),
+                state_path=Path(".runtime/gmail-test.json"),
+                gmail_user=os.getenv("GMAIL_USER", "").strip(),
+                gmail_app_password=os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", ""),
+                gmail_to=os.getenv("GMAIL_TO", "").strip(),
+            )
+            test_settings.validate(require_notifications=True)
+            return send_test(test_settings)
         settings_list = Settings.all_from_env(
             require_notifications=not args.check_api
         )
@@ -318,8 +332,6 @@ def main(argv: list[str] | None = None) -> int:
             raise ValueError("没有启用的交易员；请先验证项目 ID 并启用监控")
         if args.check_api:
             return check_apis(settings_list)
-        if args.test_notification:
-            return send_test(settings_list[0])
         return run_monitors(settings_list)
     except Exception as error:
         LOGGER.error("程序执行失败：%s（详细错误已隐藏）", type(error).__name__)
