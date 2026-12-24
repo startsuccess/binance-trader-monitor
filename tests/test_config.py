@@ -177,7 +177,7 @@ class TraderConfigurationTests(unittest.TestCase):
         self.assertIn("group: yingcapital-position-monitor", workflow)
         self.assertIn("queue: single", workflow)
         self.assertIn("cancel-in-progress: false", workflow)
-        self.assertIn("timeout-minutes: 5", workflow)
+        self.assertIn("timeout-minutes: 15", workflow)
 
 
 if __name__ == "__main__":
