@@ -111,6 +111,15 @@ def run_monitor(settings: Settings) -> int:
             actual_name,
         )
 
+    if snapshot.total > len(snapshot.order_rows):
+        LOGGER.warning(
+            "[%s] 操作记录仍有未读取部分：接口总数=%d，本轮读取=%d；"
+            "已读取最近记录，但历史覆盖不完整",
+            settings.trader_name,
+            snapshot.total,
+            len(snapshot.order_rows),
+        )
+
     orders = parse_orders(snapshot.order_rows)
     now = _now(settings.timezone)
     fingerprints = [order.fingerprint for order in orders]
