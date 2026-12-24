@@ -3,7 +3,7 @@ from __future__ import annotations
 import unittest
 from unittest.mock import patch
 
-from yingcapital_monitor.binance import BinanceClient
+from yingcapital_monitor.binance import BinanceClient, BinanceError
 
 
 class LeaderboardDiscoveryTests(unittest.TestCase):
