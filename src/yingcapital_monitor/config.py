@@ -16,23 +16,25 @@ class Settings:
     trader_name: str
     timezone: str
     state_path: Path
-    telegram_bot_token: str
-    telegram_chat_id: str
+    telegram_bot_token: str = ""
+    telegram_chat_id: str = ""
     notify_after_ms: int | None = None
+    gmail_user: str = ""
+    gmail_app_password: str = ""
+    gmail_to: str = ""
 
     @classmethod
     def all_from_env(
         cls, *, require_notifications: bool = True
     ) -> tuple["Settings", ...]:
-        timezone = os.getenv("MONITOR_TIMEZONE", "America/New_York").strip()
+        timezone = os.getenv("MONITOR_TIMEZONE", "Asia/Shanghai").strip()
         state_dir = Path(os.getenv("MONITOR_STATE_DIR", ".runtime"))
         config_path = Path(
-            os.getenv(
-                "TRADERS_CONFIG_PATH", str(DEFAULT_TRADERS_CONFIG_PATH)
-            ).strip()
+            os.getenv("TRADERS_CONFIG_PATH", str(DEFAULT_TRADERS_CONFIG_PATH)).strip()
         )
-        telegram_bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
-        telegram_chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
+        gmail_user = os.getenv("GMAIL_USER", "").strip()
+        gmail_app_password = os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", "")
+        gmail_to = os.getenv("GMAIL_TO", "").strip()
 
         try:
             with config_path.open("r", encoding="utf-8") as handle:
@@ -98,13 +100,12 @@ class Settings:
                 trader_name=trader_name,
                 timezone=timezone,
                 state_path=state_dir / f"{portfolio_id}.json",
-                telegram_bot_token=telegram_bot_token,
-                telegram_chat_id=telegram_chat_id,
+                gmail_user=gmail_user,
+                gmail_app_password=gmail_app_password,
+                gmail_to=gmail_to,
                 notify_after_ms=notify_after_ms,
             )
-            item.validate(
-                require_notifications=require_notifications and enabled
-            )
+            item.validate(require_notifications=require_notifications and enabled)
             if portfolio_id in portfolio_ids:
                 raise ValueError(f"交易员项目 ID 重复：{portfolio_id}")
             portfolio_ids.add(portfolio_id)
@@ -121,13 +122,12 @@ class Settings:
         if not require_notifications:
             return
 
-        missing: list[str] = []
-        required = {
-            "TELEGRAM_BOT_TOKEN": self.telegram_bot_token,
-            "TELEGRAM_CHAT_ID": self.telegram_chat_id,
-        }
-        for name, value in required.items():
-            if not value:
-                missing.append(name)
+        missing = [
+            name for name, value in (
+                ("GMAIL_USER", self.gmail_user),
+                ("GMAIL_APP_PASSWORD", self.gmail_app_password),
+                ("GMAIL_TO", self.gmail_to),
+            ) if not value
+        ]
         if missing:
-            raise ValueError("缺少通知配置：" + ", ".join(missing))
+            raise ValueError("缺少 Gmail 配置： " + ", ".join(missing))
