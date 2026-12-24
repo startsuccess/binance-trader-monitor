@@ -1,6 +1,8 @@
 name: Monitor public operation records
 
 on:
+  push:
+    branches: [main]
   schedule:
     - cron: "*/5 * * * *"
   workflow_dispatch:
@@ -63,9 +65,25 @@ jobs:
           PYTHONPATH: "src"
         run: python -m unittest discover -s tests -v
 
+      - name: Check Gmail secrets
+        id: gmail
+        if: ${{ !inputs.test_notification }}
+        env:
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GMAIL_TO: ${{ secrets.GMAIL_TO }}
+        shell: bash
+        run: |
+          if [[ -n "$GMAIL_USER" && -n "$GMAIL_APP_PASSWORD" && -n "$GMAIL_TO" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::请先在仓库 Actions Secrets 配置 GMAIL_USER、GMAIL_APP_PASSWORD、GMAIL_TO；本轮只执行测试，不启动监控。"
+          fi
+
       - name: Monitor latest operation records
         id: monitor
-        if: ${{ !inputs.test_notification && steps.config.outputs.has_enabled == 'true' }}
+        if: ${{ !inputs.test_notification && steps.config.outputs.has_enabled == 'true' && steps.gmail.outputs.ready == 'true' }}
         continue-on-error: true
         env:
           TRADERS_CONFIG_PATH: "traders.json"
