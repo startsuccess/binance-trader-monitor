@@ -1,14 +1,15 @@
-# 风雨欲来ovo 币安公开合约实盘监控（Gmail）
+# 币安合约交易员雷达与实盘提醒（Gmail）
 
-本仓库用于**只读监控**币安公开合约带单操作记录，并通过 Gmail SMTP 发送邮件。它不跟单、不下单、不撤单，也不需要币安 API Key。
+本仓库用于**只读监控**币安公开合约带单榜与交易员操作记录，并通过 Gmail SMTP 发送邮件。它不跟单、不下单、不撤单，也不需要币安 API Key。
 
 ## 当前部署状态
 
-- 监控目标昵称已设置为：风雨欲来ovo
-- 币安项目 ID：**尚未验证**。当前配置中的 `0` 是禁用占位值，不是实际 ID。
-- 目标监控默认关闭，直到通过币安公开接口确认项目 ID 与昵称匹配。
+- 自动发现币安公开合约带单榜：180天、365天两个周期；每个周期分别抓取 ROI 与 PNL 排名前 10 的公开项目，合并去重。
+- 自动跟踪榜单入选者的公开操作记录；不需要手动填写每个项目 ID。
+- `traders.json` 仍可额外添加手动关注对象；其中原来的风雨欲来ovo 占位配置保持禁用，直到获得并验证真实项目 ID。
 - Gmail 通知代码与 GitHub Actions 工作流已接入；必须配置 GitHub Actions Secrets 才能发送邮件。
-- GitHub Actions 定时任务：每 5 分钟运行一次（GitHub 计划任务可能延迟，不是实时推送）。
+- GitHub Actions 定时任务：每 5 分钟运行一次（GitHub 计划任务可能延迟；币安排行榜本身也不是逐秒刷新）。
+- 默认榜单规则：180D/365D × ROI/PNL × Top 10；合并后最多约 40 位候选，重复项目只监控一次。可在 Actions 环境变量中调整 `RANK_TOP_N`（1–20）。
 - 首次成功读取会建立基准，不会把旧记录当成新交易通知。
 
 ## 配置 Gmail Secrets
@@ -25,9 +26,19 @@
 
 不要把密码写入代码、`.env` 或公开 issue，也不要把应用专用密码发给任何人。
 
-## 启用交易员
+## 自动排行榜发现
 
-编辑根目录 `traders.json`。只有拿到币安公开接口返回的真实 `leadPortfolioId`，并且返回昵称严格等于“风雨欲来ovo”后，才把占位值替换成实际 ID 并启用：
+程序每次运行会调用币安公开榜单接口：
+
+`POST /bapi/futures/v1/friendly/future/copy-trade/home-page/query-list`
+
+分别请求 `timeRange=180D` / `365D` 与 `dataType=ROI` / `PNL`，`portfolioType=PUBLIC`、按降序取前 10 名，按 `leadPortfolioId` 去重。币安榜单接口字段或枚举如有调整，扫描会在日志中报错，不会凭空生成交易员。
+
+> 排名靠前不代表风险低。ROI 容易受高杠杆和小本金影响，PNL 又受资金规模影响；本监控是提醒雷达，不是自动投资筛选结论。
+
+## 手动添加交易员
+
+编辑根目录 `traders.json`。若要额外关注风雨欲来ovo，只有拿到币安公开接口返回的真实 `leadPortfolioId`，并且返回昵称严格等于“风雨欲来ovo”后，才把占位值替换成实际 ID 并启用：
 
 ```json
 [
@@ -44,10 +55,10 @@
 ## 启用步骤
 
 1. 配置上述三个 Gmail Secrets。
-2. 验证并填写真实项目 ID。
-3. 将 `enabled` 改为 `true`。
-4. 在 Actions 页面运行工作流，检查日志是否显示首次基准建立。
-5. 后续 GitHub Actions 每 5 分钟轮询一次；新记录将发送 Gmail 邮件。
+2. 在 Actions 页面运行 `test_notification`，确认 Gmail 收件成功。
+3. 启用 `Monitor public operation records` 工作流。
+4. 查看 Actions 日志，确认排行榜扫描成功，并对新发现的交易员建立首次基准。
+5. 后续每 5 分钟轮询；新公开操作记录将发送 Gmail 邮件。首次建立基准时不会把历史记录当作新交易通知。
 
 也可以在 Actions → Monitor public operation records → Run workflow 勾选 `test_notification`，单独发送 Gmail 测试邮件。测试邮件只验证 SMTP 凭据，不代表币安接口已验证。
 
