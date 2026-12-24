@@ -32,7 +32,7 @@ def _now(timezone_name: str) -> str:
 def _deliver_pending(
     state,
     settings: Settings,
-    notifier: TelegramNotifier,
+    notifier: GmailNotifier,
 ) -> list[str]:
     errors: list[str] = []
     for item in list(state.pending):
@@ -265,30 +265,16 @@ def check_apis(settings_list: tuple[Settings, ...]) -> int:
 
 
 def send_test(settings: Settings) -> int:
-    now_milliseconds = int(datetime.now(timezone.utc).timestamp() * 1000)
-    event = TradeEvent(
-        order_fingerprint="telegram-connectivity-test",
-        action="OPEN_LONG",
-        symbol="TESTUSDT",
-        base_asset="TEST",
-        quote_asset="USDT",
-        side="BUY",
-        position_side="LONG",
-        order_type="MARKET",
-        executed_qty=Decimal("1"),
-        avg_price=Decimal("100"),
-        total_pnl=Decimal("0"),
-        order_time=now_milliseconds,
-        order_update_time=now_milliseconds,
-    )
     try:
-        TelegramNotifier(settings).send_telegram(event)
-        LOGGER.info("Telegram 连通性测试通知已发送")
+        GmailNotifier(settings).send_test()
+        LOGGER.info("Gmail 连通性测试邮件已发送")
         return 0
-    except Exception:
-        LOGGER.error("Telegram 连通性测试失败（详细错误已隐藏）")
+    except Exception as error:
+        LOGGER.error(
+            "Gmail 测试邮件发送失败：%s（详细错误已隐藏）",
+            type(error).__name__,
+        )
         return 1
-
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="币安交易员公开操作记录监控")
