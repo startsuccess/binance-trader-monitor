@@ -1,111 +1,84 @@
-# 币安八交易员公开操作记录监控
+# 风雨欲来ovo 币安公开合约实盘监控（Gmail）
 
-本项目每 2 分钟在同一个 GitHub Actions 工作流中读取已启用交易员的网页“最新操作记录”。交易员名单只保存在 [`traders.json`](traders.json)：
+本仓库用于**只读监控**币安公开合约带单操作记录，并通过 Gmail SMTP 发送邮件。它不跟单、不下单、不撤单，也不需要币安 API Key。
 
-| 交易员 | 项目 ID |
+## 当前部署状态
+
+- 监控目标昵称已设置为：风雨欲来ovo
+- 币安项目 ID：**尚未验证**。当前配置中的 `0` 是禁用占位值，不是实际 ID。
+- 目标监控默认关闭，直到通过币安公开接口确认项目 ID 与昵称匹配。
+- Gmail 通知代码与 GitHub Actions 工作流已接入；必须配置 GitHub Actions Secrets 才能发送邮件。
+- GitHub Actions 定时任务：每 5 分钟运行一次（GitHub 计划任务可能延迟，不是实时推送）。
+- 首次成功读取会建立基准，不会把旧记录当成新交易通知。
+
+## 配置 Gmail Secrets
+
+在 GitHub 仓库进入 Settings → Secrets and variables → Actions → New repository secret，分别创建：
+
+| Secret | 值 |
 |---|---|
-| 熬鹰资本 | 5075281354358777856 |
-| 请填写昵称 | 5296057151807357697 |
-| 万箭穿心BTC | 5247756265911980544 |
-| Sky株式会社 | 4532994172262753536 |
-| 发烧好了呢 | 5271501457743196416 |
-| 勤劳的小蜜蜂_ | 5307033607493882624 |
-| Luke2019 | 5293752834070546944 |
-| 先及格 | 5279472349303626752 |
+| `GMAIL_USER` | 发件 Gmail 地址 |
+| `GMAIL_APP_PASSWORD` | Google 两步验证后生成的应用专用密码（不是 Gmail 登录密码） |
+| `GMAIL_TO` | 接收提醒的邮箱地址 |
 
-## 以后只需修改 traders.json
+应用专用密码入口：https://myaccount.google.com/apppasswords
 
-在 GitHub 仓库打开 `traders.json`，点击铅笔图标编辑并提交即可。Cloudflare 下一次触发同一个工作流时会自动读取新名单，不需要修改 Python、GitHub Actions、Worker 或 Secrets。
+不要把密码写入代码、`.env` 或公开 issue，也不要把应用专用密码发给任何人。
 
-每项只有三个公开字段：
+## 启用交易员
+
+编辑根目录 `traders.json`。只有拿到币安公开接口返回的真实 `leadPortfolioId`，并且返回昵称严格等于“风雨欲来ovo”后，才把占位值替换成实际 ID 并启用：
 
 ```json
-{
-  "nickname": "显示昵称",
-  "portfolio_id": "币安项目 ID",
-  "enabled": true
-}
+[
+  {
+    "nickname": "风雨欲来ovo",
+    "portfolio_id": "币安接口核实后的数字项目ID",
+    "enabled": true
+  }
+]
 ```
 
-- **添加**：在数组末尾逗号分隔地追加一项。项目 ID 必须放在英文双引号中，新项目首次成功读取只建立基准。
-- **暂停**：把该项的 `"enabled": true` 改成 `"enabled": false`。
-- **恢复**：把 `false` 改回 `true`。程序继续使用原项目 ID 的历史状态和去重记录。若只想提醒恢复后的成交，可为该交易员设置带时区的 `notify_after`，如 `"2026-12-01T20:00:00-05:00"`。
-- **修改昵称**：只改 `nickname`。昵称是 Telegram 显示名称，项目 ID 与状态文件不变。
-- **删除**：从数组删除整项。工作流仍保留该项目的历史状态文件；以后用相同项目 ID 重新添加时可继续原状态。
+不要把二维码短链中的随机字符串当成 Portfolio ID。币安二维码短链 `dplkd5950f673b0044229b33938ba681717d` 不是已验证的数字项目 ID。若接口暂时不可读，保持禁用，不要猜测。
 
-`enabled` 必须使用不带引号的小写 `true` 或 `false`；项目 ID 不得重复。配置格式、字段类型或重复 ID 有误时，程序会停止并标记工作流失败，不会产生交易提醒。配置文件不得放 Token、密码或其他敏感信息。
+## 启用步骤
+
+1. 配置上述三个 Gmail Secrets。
+2. 验证并填写真实项目 ID。
+3. 将 `enabled` 改为 `true`。
+4. 在 Actions 页面运行工作流，检查日志是否显示首次基准建立。
+5. 后续 GitHub Actions 每 5 分钟轮询一次；新记录将发送 Gmail 邮件。
+
+也可以在 Actions → Monitor public operation records → Run workflow 勾选 `test_notification`，单独发送 Gmail 测试邮件。测试邮件只验证 SMTP 凭据，不代表币安接口已验证。
+
+## 监控数据与识别边界
+
+数据来源为币安网页公开只读接口：
+
+```
+POST /bapi/futures/v1/friendly/future/copy-trade/lead-portfolio/order-history
+```
+
+程序读取项目详情并核对返回的项目 ID；昵称也会与配置值比较。数据接口可能随币安网页调整而变化，公开数据不保证实时或持续可用。
 
 识别规则：
-
 - BUY + LONG：开多
 - SELL + SHORT：开空
 - SELL + LONG：平多
 - BUY + SHORT：平空
+- positionSide=BOTH：仅报告做多/做空方向，不猜测开仓或平仓，因为公开记录没有足够字段确认。
 
-`positionSide=BOTH` 表示单向持仓模式。公开操作记录没有 `reduceOnly`、`OPEN/CLOSE` 或成交前后仓位字段；`totalPnl` 也不能可靠区分开仓和平仓。为与币安网页一致，BUY 显示“做多（开平待确认）”，SELL 显示“做空（开平待确认）”，绝不把做多/做空猜成开仓。
+邮件包含交易员、交易对、方向、成交价格/数量/名义价值、订单类型、记录中的盈亏字段、操作时间和项目 ID。接口字段的含义依币安公开数据为准，不能将未实现盈亏误认为已实现盈亏。
 
-程序没有下单、撤单、账户或资金接口，不需要币安 API Key，不调用 OpenAI API、ChatGPT、Codex 或任何付费模型。
+## 状态、去重和可靠性
 
-## 独立状态与通知保证
+每个项目使用独立状态文件，保存已见交易指纹与待发送事件。先保存待发事件再发邮件；发送成功后标记 Gmail 已送达，避免重复邮件。邮件发送失败时，下轮重试。公开接口缺失、返回 null 或格式异常时，不生成虚假交易提醒。
 
-当前八位交易员分别使用以下状态文件：
+## 本地检查
 
-    .runtime/5075281354358777856.json
-    .runtime/5296057151807357697.json
-    .runtime/5247756265911980544.json
-    .runtime/4532994172262753536.json
-    .runtime/5271501457743196416.json
-    .runtime/5307033607493882624.json
-    .runtime/5293752834070546944.json
-    .runtime/5279472349303626752.json
+```bash
+PYTHONPATH=src python -m yingcapital_monitor --check-api
+python -m unittest discover -s tests -v
+```
 
-每份文件分别保存基准、最新操作时间、最新操作指纹、币安接口游标、去重指纹和待发送事件，互不覆盖。
-
-1. 缺少某位交易员的状态文件时，第一次成功读取只建立该交易员的基准，不通知历史记录。
-2. 升级前熬鹰资本的 state.json 会迁移到其项目 ID 文件，保留原基准和去重信息。
-3. 新事件先写入对应状态文件再发送；Telegram 临时失败时只重试该交易员的待发事件。
-4. 一个接口失败不会阻止其他交易员继续检查，但工作流最终会标记失败以便发现问题。
-5. positionShow 不控制操作记录监控。仓位隐藏时，只要独立操作记录接口有效，仍正常处理。
-6. data=null、HTTP 错误或格式异常时保留该交易员原状态，不产生虚假提醒。
-7. 暂停或从名单删除只停止检查，不删除 `monitor-state` 分支中的历史状态。
-
-Telegram 通知包含交易员昵称、交易对、开多/开空/平多/平空；单向持仓则显示币安网页的“做多/做空”方向并注明开平仓未公开。通知还包含成交价格、成交数量、名义价值、操作时间、订单类型和项目 ID。
-
-“操作时间”使用币安同一条操作记录的 `orderUpdateTime`（成交/最新操作时间），与网页显示一致；仅当该字段缺失或无效时才回退到 `orderTime`（原始下单时间）。时间戳按 UTC 解析后通过 IANA `America/New_York` 时区转换，自动处理夏令时。
-
-## 已验证接口
-
-八个项目均通过以下币安网页公开只读接口验证：
-
-    POST /bapi/futures/v1/friendly/future/copy-trade/lead-portfolio/order-history
-
-2026-11-15 至 2026-11-16 实测：
-
-- 熬鹰资本：接口有效；positionShow=false 不影响操作记录。
-- 请填写昵称：SIGNAL 项目，接口有效，读取到真实 UNITREE、SAMSUNG、SPCX 操作。
-- 万箭穿心BTC：SIGNAL 项目，接口有效，读取到真实 BTCUSDT 操作。
-- Sky株式会社：PUBLIC 项目，positionShow=false，但接口有效，读取到真实 TSLA、BTC、NVDA 操作。
-- 发烧好了呢：SIGNAL 项目，接口有效，读取到真实 SOXS、AMD、MUU、MU 操作。
-- 勤劳的小蜜蜂_：PUBLIC 项目，接口有效，读取到真实 ZECUSDT 操作。
-- Luke2019：SIGNAL 项目，接口有效，读取到真实 HYPE、ETH、AAVE 操作；使用 `BOTH` 单向持仓模式。
-- 先及格：SIGNAL 项目，positionShow=false，但操作记录接口有效，读取到真实 ZECUSDT 操作。
-
-只验证接口而不发消息：
-
-    PYTHONPATH=src python -m yingcapital_monitor --check-api
-
-运行测试：
-
-    python -m unittest discover -s tests -v
-
-## GitHub Actions
-
-只保留 `.github/workflows/monitor.yml` 一个工作流，由现有 Cloudflare Worker Cron Trigger 每 2 分钟通过 `workflow_dispatch` 触发；工作流仍可手动运行。
-
-八位交易员共用现有 TELEGRAM_BOT_TOKEN 和 TELEGRAM_CHAT_ID 两个 Repository Secrets，无需新增密钥或机器人。状态保存在独立 monitor-state 分支。
-
-公开仓库使用标准 ubuntu-slim GitHub-hosted runner。Cloudflare 只负责触发同一个 GitHub Actions 工作流；监控程序仍通过独立去重状态补抓最新记录窗口内的交易。
-
-程序按顺序对每位启用交易员调用项目详情和操作记录两个公开接口。接口对 429 和临时 5xx 错误有自动退避重试；工作流超时为 5 分钟。交易时间使用同一操作行的 `orderUpdateTime`，按 `America/New_York` 转换并自动处理夏令时。
-
-本项目不会启用收费服务，也不会进行任何真实交易。
+当前未配置 Gmail Secrets、未验证 Portfolio ID 时，系统不会启动目标监控，也不会声称已经发送测试邮件。
