@@ -46,10 +46,6 @@ jobs:
                 git show "origin/monitor-state:${state_file}" > ".runtime/${state_file}"
               fi
             done < <(git ls-tree -r --name-only origin/monitor-state)
-            if [ ! -f .runtime/5075281354358777856.json ] && git cat-file -e origin/monitor-state:state.json 2>/dev/null; then
-              # 兼容升级前的熬鹰资本单文件状态，绝不重置原基准。
-              git show origin/monitor-state:state.json > .runtime/5075281354358777856.json
-            fi
           else
             echo "No state branch yet; each trader will create an independent baseline."
           fi
