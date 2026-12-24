@@ -22,6 +22,14 @@ class OperationDataUnavailable(BinanceError):
 
 
 @dataclass(frozen=True)
+class RankedTrader:
+    portfolio_id: str
+    nickname: str
+    periods: tuple[str, ...]
+    metrics: tuple[str, ...]
+
+
+@dataclass(frozen=True)
 class BinanceOperationsSnapshot:
     detail: dict[str, Any]
     order_rows: list[dict[str, Any]]
@@ -150,3 +158,68 @@ class BinanceClient:
                 else None
             ),
         )
+    def fetch_ranked_traders(
+        self,
+        *,
+        top_n: int = 10,
+        periods: tuple[str, ...] = ("180D", "365D"),
+        metrics: tuple[str, ...] = ("ROI", "PNL"),
+    ) -> list[RankedTrader]:
+        """Discover public copy-trading portfolios from Binance ranking lists."""
+        if not 1 <= top_n <= 20:
+            raise ValueError("排行榜每个维度的 top_n 必须在 1 到 20 之间")
+
+        discovered: dict[str, dict[str, Any]] = {}
+        for period in periods:
+            for metric in metrics:
+                data = self._request(
+                    "POST",
+                    "home-page/query-list",
+                    {
+                        "pageNumber": 1,
+                        "pageSize": top_n,
+                        "timeRange": period,
+                        "dataType": metric,
+                        "favoriteOnly": False,
+                        "hideFull": False,
+                        "nickname": "",
+                        "order": "DESC",
+                        "userAsset": 0,
+                        "portfolioType": "PUBLIC",
+                    },
+                )
+                if not isinstance(data, dict):
+                    raise BinanceError(f"币安 {period}/{metric} 排行榜返回格式无效")
+                rows = data.get("list", data.get("rows"))
+                if not isinstance(rows, list):
+                    raise BinanceError(f"币安 {period}/{metric} 排行榜缺少 list")
+                for row in rows[:top_n]:
+                    if not isinstance(row, dict):
+                        continue
+                    portfolio_id = str(
+                        row.get("leadPortfolioId", row.get("portfolioId", ""))
+                    ).strip()
+                    nickname = str(row.get("nickname", "")).strip()
+                    if not portfolio_id.isdigit() or not nickname:
+                        continue
+                    entry = discovered.setdefault(
+                        portfolio_id,
+                        {"nickname": nickname, "periods": set(), "metrics": set()},
+                    )
+                    if entry["nickname"] != nickname:
+                        raise BinanceError(
+                            f"排行榜同一项目 ID 返回了不同昵称：{portfolio_id}"
+                        )
+                    entry["periods"].add(period)
+                    entry["metrics"].add(metric)
+
+        return [
+            RankedTrader(
+                portfolio_id=portfolio_id,
+                nickname=str(value["nickname"]),
+                periods=tuple(sorted(value["periods"])),
+                metrics=tuple(sorted(value["metrics"])),
+            )
+            for portfolio_id, value in sorted(discovered.items())
+        ]
+
