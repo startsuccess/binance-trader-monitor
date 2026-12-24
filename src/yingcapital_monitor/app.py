@@ -311,14 +311,45 @@ def main(argv: list[str] | None = None) -> int:
             )
             test_settings.validate(require_notifications=True)
             return send_test(test_settings)
-        settings_list = Settings.all_from_env(
-            require_notifications=not args.check_api
+        settings_list = list(
+            Settings.all_from_env(require_notifications=not args.check_api)
         )
+        known_ids = {item.portfolio_id for item in settings_list}
+        try:
+            top_n = int(os.getenv("RANK_TOP_N", "10"))
+            ranked = BinanceClient("0").fetch_ranked_traders(top_n=top_n)
+            for trader in ranked:
+                if trader.portfolio_id in known_ids:
+                    continue
+                item = Settings(
+                    portfolio_id=trader.portfolio_id,
+                    trader_name=trader.nickname,
+                    timezone=os.getenv("MONITOR_TIMEZONE", "Asia/Shanghai").strip(),
+                    state_path=Path(os.getenv("MONITOR_STATE_DIR", ".runtime"))
+                    / f"{trader.portfolio_id}.json",
+                    gmail_user=os.getenv("GMAIL_USER", "").strip(),
+                    gmail_app_password=os.getenv("GMAIL_APP_PASSWORD", "").replace(" ", ""),
+                    gmail_to=os.getenv("GMAIL_TO", "").strip(),
+                )
+                item.validate(require_notifications=not args.check_api)
+                settings_list.append(item)
+                known_ids.add(item.portfolio_id)
+            LOGGER.info(
+                "排行榜扫描完成：180天/365天，ROI/PNL 各取前 %d，"
+                "合并去重后发现 %d 位公开交易员",
+                top_n,
+                len(ranked),
+            )
+        except Exception as error:
+            LOGGER.error(
+                "排行榜扫描失败：%s；继续监控已手动配置的交易员",
+                type(error).__name__,
+            )
         if not settings_list:
-            raise ValueError("没有启用的交易员；请先验证项目 ID 并启用监控")
+            raise ValueError("没有可监控交易员：排行榜暂不可用，且没有手动启用目标")
         if args.check_api:
-            return check_apis(settings_list)
-        return run_monitors(settings_list)
+            return check_apis(tuple(settings_list))
+        return run_monitors(tuple(settings_list))
     except Exception as error:
         LOGGER.error("程序执行失败：%s（详细错误已隐藏）", type(error).__name__)
         return 1
