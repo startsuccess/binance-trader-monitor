@@ -36,6 +36,18 @@ class BinanceClientTests(unittest.TestCase):
         self.assertEqual(payload["portfolioId"], "5075281354358777856")
         self.assertEqual(payload["pageSize"], 100)
 
+    def test_fetches_second_page_when_history_exceeds_one_page(self) -> None:
+        first = {"indexValue": "123", "total": 150, "list": [{"id": i} for i in range(100)]}
+        second = {"list": [{"id": i} for i in range(100, 150)]}
+        with patch.object(
+            self.client, "_request", side_effect=[self.detail, first, second]
+        ) as request:
+            snapshot = self.client.fetch_operations()
+
+        self.assertEqual(len(snapshot.order_rows), 150)
+        self.assertEqual(request.call_count, 3)
+        self.assertEqual(request.call_args_list[2].args[2]["pageNumber"], 2)
+
     def test_null_operation_data_is_unavailable(self) -> None:
         with patch.object(
             self.client, "_request", side_effect=[self.detail, None]
