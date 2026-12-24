@@ -91,11 +91,22 @@ class BinanceClient:
                     or result.get("success") is not True
                     or result.get("code") != "000000"
                 ):
-                    raise BinanceError(
-                        "币安接口返回失败："
-                        f"code={getattr(result, 'get', lambda *_: None)('code')} "
-                        f"message={getattr(result, 'get', lambda *_: None)('message')}"
+                    code = getattr(result, "get", lambda *_: None)("code")
+                    message = getattr(result, "get", lambda *_: None)("message")
+                    error = BinanceError(
+                        f"币安接口返回失败：code={code} message={message}"
                     )
+                    # Binance's public copy-trading endpoint intermittently
+                    # responds with 11012005 ("system is currently busy").
+                    # Treat this specific response as transient and retry with
+                    # the same bounded exponential backoff used for transport
+                    # failures; all other API errors remain fail-closed.
+                    if str(code) == "11012005":
+                        last_error = error
+                        if attempt < self.max_attempts:
+                            time.sleep(2 ** (attempt - 1))
+                            continue
+                    raise error
                 return result.get("data")
             except urllib.error.HTTPError as error:
                 last_error = error
