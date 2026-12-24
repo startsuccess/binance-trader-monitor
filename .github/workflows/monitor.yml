@@ -24,7 +24,7 @@ jobs:
   monitor:
     runs-on: ubuntu-slim
     # 为币安重试和 GitHub 平台长尾预留空间；并发组仍保证不会重叠执行。
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -52,18 +52,16 @@ jobs:
             echo "No state branch yet; each trader will create an independent baseline."
           fi
 
-      - name: Check whether a verified trader is enabled
+      - name: Enable automatic leaderboard scan
         id: config
         if: ${{ !inputs.test_notification }}
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json, os
-          traders = json.load(open("traders.json", encoding="utf-8"))
-          enabled = any(item.get("enabled") is True and item.get("portfolio_id") not in ("", "0") for item in traders)
-          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("has_enabled=" + ("true" if enabled else "false") + chr(10))
-          PY
+        run: echo "has_enabled=true" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        if: ${{ !inputs.test_notification }}
+        env:
+          PYTHONPATH: "src"
+        run: python -m unittest discover -s tests -v
 
       - name: Monitor latest operation records
         id: monitor
@@ -73,6 +71,7 @@ jobs:
           TRADERS_CONFIG_PATH: "traders.json"
           MONITOR_TIMEZONE: "Asia/Shanghai"
           MONITOR_STATE_DIR: ".runtime"
+          RANK_TOP_N: "10"
           GMAIL_USER: ${{ secrets.GMAIL_USER }}
           GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
           GMAIL_TO: ${{ secrets.GMAIL_TO }}
