@@ -57,12 +57,21 @@ class GmailNotifier:
         self.settings = settings
         self.timeout = timeout
 
-    def send_gmail(self, event: TradeEvent) -> None:
+    def send_gmail_batch(self, events: list[TradeEvent]) -> None:
+        if not events:
+            return
+        rendered = [render_event(event, self.settings) for event in events]
+        newest = max(events, key=lambda event: event.operation_time)
         message = EmailMessage()
         message["From"] = self.settings.gmail_user
         message["To"] = self.settings.gmail_to
-        message["Subject"] = render_event(event, self.settings)[0]
-        message.set_content(render_event(event, self.settings)[1])
+        message["Subject"] = (
+            f"【币安5分钟实盘汇总】{self.settings.trader_name} · "
+            f"{len(events)}条新操作 · 最新{newest.symbol}"
+        )
+        message.set_content("\n\n" + ("\n" + "=" * 32 + "\n\n").join(
+            body for _, body in rendered
+        ))
         with smtplib.SMTP_SSL(
             "smtp.gmail.com", 465, timeout=self.timeout
         ) as server:
@@ -70,6 +79,10 @@ class GmailNotifier:
                 self.settings.gmail_user, self.settings.gmail_app_password
             )
             server.send_message(message)
+
+    def send_gmail(self, event: TradeEvent) -> None:
+        # 兼容旧调用；正常监控统一走批量汇总发送。
+        self.send_gmail_batch([event])
 
     def send_test(self) -> None:
         message = EmailMessage()
