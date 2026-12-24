@@ -35,32 +35,24 @@ def _deliver_pending(
     notifier: GmailNotifier,
 ) -> list[str]:
     errors: list[str] = []
-    for item in list(state.pending):
-        event_id = item.event.event_id
-        if not item.delivered.get("gmail", False):
-            try:
-                notifier.send_gmail(item.event)
+    undelivered = [item for item in state.pending if not item.delivered.get("gmail", False)]
+    if undelivered:
+        try:
+            notifier.send_gmail_batch([item.event for item in undelivered])
+            for item in undelivered:
                 item.delivered["gmail"] = True
-                save_state(settings.state_path, state)
-                LOGGER.info(
-                    "[%s] Gmail 已发送：action=%s symbol=%s event=%s",
-                    settings.trader_name,
-                    ACTION_LABELS[item.event.action],
-                    item.event.symbol,
-                    event_id[:12],
-                )
-            except Exception as error:
-                errors.append(f"Gmail {event_id}: {type(error).__name__}")
-                LOGGER.error(
-                    "[%s] Gmail 通知失败，将在下次运行重试："
-                    "event=%s（详细错误已隐藏）",
-                    settings.trader_name,
-                    event_id[:12],
-                )
-
-    state.pending = [
-        item for item in state.pending if not all(item.delivered.values())
-    ]
+            save_state(settings.state_path, state)
+            LOGGER.info(
+                "[%s] Gmail 汇总提醒已发送：%d 条近期操作",
+                settings.trader_name, len(undelivered),
+            )
+        except Exception as error:
+            errors.append(f"Gmail batch: {type(error).__name__}")
+            LOGGER.error(
+                "[%s] Gmail 汇总提醒失败，将保留待发送记录（详细错误已隐藏）",
+                settings.trader_name,
+            )
+    state.pending = [item for item in state.pending if not all(item.delivered.values())]
     save_state(settings.state_path, state)
     return errors
 
@@ -78,11 +70,12 @@ def _merge_seen(old: list[str], current: list[str]) -> list[str]:
 def run_monitor(settings: Settings) -> int:
     state = load_state(settings.state_path, settings.portfolio_id)
     notifier = GmailNotifier(settings)
-    cutoff = settings.notify_after_ms
-    if cutoff is not None:
-        state.pending = [
-            item for item in state.pending if item.event.operation_time > cutoff
-        ]
+    # 每轮五分钟扫描只处理最近五分钟内发生的操作，绝不补发更早的积压记录。
+    recent_cutoff = int(datetime.now(timezone.utc).timestamp() * 1000) - 5 * 60 * 1000
+    cutoff = max(recent_cutoff, settings.notify_after_ms or 0)
+    state.pending = [
+        item for item in state.pending if item.event.operation_time > cutoff
+    ]
     delivery_errors = _deliver_pending(state, settings, notifier)
 
     try:
