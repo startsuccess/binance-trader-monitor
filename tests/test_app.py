@@ -148,8 +148,9 @@ def make_settings(directory: Path) -> tuple[Settings, ...]:
             trader_name=name,
             timezone="America/New_York",
             state_path=directory / f"{portfolio_id}.json",
-            gmail_bot_token="not-a-real-token",
-            gmail_chat_id="6545798564",
+            gmail_user="monitor@example.com",
+            gmail_app_password="test-only",
+            gmail_to="alerts@example.com",
         )
         for portfolio_id, name in TRADERS
     )
@@ -352,8 +353,9 @@ class MonitorTests(unittest.TestCase):
                 trader_name="自定义显示昵称",
                 timezone=configured.timezone,
                 state_path=configured.state_path,
-                gmail_bot_token=configured.gmail_bot_token,
-                gmail_chat_id=configured.gmail_chat_id,
+                gmail_user=configured.gmail_user,
+                gmail_app_password=configured.gmail_app_password,
+                gmail_to=configured.gmail_to,
             )
 
             with (
