@@ -148,8 +148,8 @@ def make_settings(directory: Path) -> tuple[Settings, ...]:
             trader_name=name,
             timezone="America/New_York",
             state_path=directory / f"{portfolio_id}.json",
-            telegram_bot_token="not-a-real-token",
-            telegram_chat_id="6545798564",
+            gmail_bot_token="not-a-real-token",
+            gmail_chat_id="6545798564",
         )
         for portfolio_id, name in TRADERS
     )
@@ -201,7 +201,7 @@ class MonitorTests(unittest.TestCase):
                     side_effect=fetch,
                 ),
                 patch(
-                    "yingcapital_monitor.app.TelegramNotifier.send_telegram",
+                    "yingcapital_monitor.app.GmailNotifier.send_gmail",
                     autospec=True,
                     side_effect=capture,
                 ),
@@ -315,7 +315,7 @@ class MonitorTests(unittest.TestCase):
                     ],
                 ),
                 patch(
-                    "yingcapital_monitor.app.TelegramNotifier.send_telegram"
+                    "yingcapital_monitor.app.GmailNotifier.send_gmail"
                 ) as send,
             ):
                 self.assertEqual(run_monitor(original), 0)
@@ -352,8 +352,8 @@ class MonitorTests(unittest.TestCase):
                 trader_name="自定义显示昵称",
                 timezone=configured.timezone,
                 state_path=configured.state_path,
-                telegram_bot_token=configured.telegram_bot_token,
-                telegram_chat_id=configured.telegram_chat_id,
+                gmail_bot_token=configured.gmail_bot_token,
+                gmail_chat_id=configured.gmail_chat_id,
             )
 
             with (
@@ -362,7 +362,7 @@ class MonitorTests(unittest.TestCase):
                     return_value=live_snapshot,
                 ),
                 patch(
-                    "yingcapital_monitor.app.TelegramNotifier.send_telegram"
+                    "yingcapital_monitor.app.GmailNotifier.send_gmail"
                 ) as send,
             ):
                 self.assertEqual(run_monitor(configured), 0)
@@ -398,7 +398,7 @@ class MonitorTests(unittest.TestCase):
                     "yingcapital_monitor.app.BinanceClient.fetch_operations",
                     side_effect=OperationDataUnavailable("data=null"),
                 ),
-                patch("yingcapital_monitor.app.TelegramNotifier.send_telegram"),
+                patch("yingcapital_monitor.app.GmailNotifier.send_gmail"),
             ):
                 self.assertEqual(run_monitor(configured), 1)
 
