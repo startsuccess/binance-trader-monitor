@@ -170,29 +170,37 @@ class BinanceClient:
             raise ValueError("排行榜每个维度的 top_n 必须在 1 到 20 之间")
 
         discovered: dict[str, dict[str, Any]] = {}
+        successful_queries = 0
+        query_errors: list[str] = []
         for period in periods:
             for metric in metrics:
-                data = self._request(
-                    "POST",
-                    "home-page/query-list",
-                    {
-                        "pageNumber": 1,
-                        "pageSize": top_n,
-                        "timeRange": period,
-                        "dataType": metric,
-                        "favoriteOnly": False,
-                        "hideFull": False,
-                        "nickname": "",
-                        "order": "DESC",
-                        "userAsset": 0,
-                        "portfolioType": "PUBLIC",
-                    },
-                )
-                if not isinstance(data, dict):
-                    raise BinanceError(f"币安 {period}/{metric} 排行榜返回格式无效")
-                rows = data.get("list", data.get("rows"))
-                if not isinstance(rows, list):
-                    raise BinanceError(f"币安 {period}/{metric} 排行榜缺少 list")
+                try:
+                    data = self._request(
+                        "POST",
+                        "home-page/query-list",
+                        {
+                            "pageNumber": 1,
+                            "pageSize": top_n,
+                            "timeRange": period,
+                            "dataType": metric,
+                            "favoriteOnly": False,
+                            "hideFull": False,
+                            "nickname": "",
+                            "order": "DESC",
+                            "userAsset": 0,
+                            "portfolioType": "PUBLIC",
+                        },
+                    )
+                    if not isinstance(data, dict):
+                        raise BinanceError("排行榜返回格式无效")
+                    rows = data.get("list", data.get("rows"))
+                    if not isinstance(rows, list):
+                        raise BinanceError("排行榜缺少 list")
+                    successful_queries += 1
+                except BinanceError as error:
+                    query_errors.append(f"{period}/{metric}: {type(error).__name__}")
+                    continue
+
                 for row in rows[:top_n]:
                     if not isinstance(row, dict):
                         continue
@@ -212,6 +220,9 @@ class BinanceClient:
                         )
                     entry["periods"].add(period)
                     entry["metrics"].add(metric)
+
+        if successful_queries == 0:
+            raise BinanceError("所有排行榜请求均失败：" + ", ".join(query_errors))
 
         return [
             RankedTrader(
