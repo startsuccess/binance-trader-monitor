@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import smtplib
+from dataclasses import replace
+from decimal import Decimal
 from datetime import datetime, timezone
 from email.message import EmailMessage
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -60,14 +62,46 @@ class GmailNotifier:
     def send_gmail_batch(self, events: list[TradeEvent]) -> None:
         if not events:
             return
-        rendered = [render_event(event, self.settings) for event in events]
+        # 同一交易员在同一轮对同一合约、同一方向的分批成交合并展示，
+        # 避免把分批建仓误当成多次独立信号；原始成交数量仍计入汇总。
+        grouped: dict[tuple[str, str, str, str, str], list[TradeEvent]] = {}
+        for event in events:
+            key = (
+                event.symbol, event.action, event.side,
+                event.position_side, event.order_type,
+            )
+            grouped.setdefault(key, []).append(event)
+
+        compacted: list[TradeEvent] = []
+        for batch in grouped.values():
+            if len(batch) == 1:
+                compacted.append(batch[0])
+                continue
+            quantity = sum((item.executed_qty for item in batch), Decimal("0"))
+            notional = sum(
+                (item.executed_qty * item.avg_price for item in batch),
+                Decimal("0"),
+            )
+            newest_item = max(batch, key=lambda item: item.operation_time)
+            compacted.append(replace(
+                newest_item,
+                order_fingerprint="batch-" + "-".join(
+                    sorted(item.order_fingerprint for item in batch)
+                ),
+                executed_qty=quantity,
+                avg_price=(notional / quantity) if quantity else Decimal("0"),
+                total_pnl=sum(
+                    (item.total_pnl for item in batch), Decimal("0")
+                ),
+            ))
+        rendered = [render_event(event, self.settings) for event in compacted]
         newest = max(events, key=lambda event: event.operation_time)
         message = EmailMessage()
         message["From"] = self.settings.gmail_user
         message["To"] = self.settings.gmail_to
         message["Subject"] = (
             f"【币安5分钟实盘汇总】{self.settings.trader_name} · "
-            f"{len(events)}条新操作 · 最新{newest.symbol}"
+            f"{len(events)}笔成交 / {len(compacted)}组操作 · 最新{newest.symbol}"
         )
         message.set_content("\n\n" + ("\n" + "=" * 32 + "\n\n").join(
             body for _, body in rendered
