@@ -62,7 +62,7 @@ jobs:
           traders = json.load(open("traders.json", encoding="utf-8"))
           enabled = any(item.get("enabled") is True and item.get("portfolio_id") not in ("", "0") for item in traders)
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
-              output.write("has_enabled=" + ("true" if enabled else "false") + "\\n")
+              output.write("has_enabled=" + ("true" if enabled else "false") + chr(10))
           PY
 
       - name: Monitor latest operation records
