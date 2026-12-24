@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import json
-import urllib.parse
-import urllib.request
+import smtplib
 from datetime import datetime, timezone
+from email.message import EmailMessage
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from .config import Settings
@@ -19,7 +18,7 @@ def _format_order_time(milliseconds: int, timezone_name: str) -> str:
     return value.astimezone(selected_timezone).isoformat(timespec="seconds")
 
 
-def render_event(event: TradeEvent, settings: Settings) -> str:
+def render_event(event: TradeEvent, settings: Settings) -> tuple[str, str]:
     action = ACTION_LABELS[event.action]
     if event.action in {"BUY_DIRECTION", "SELL_DIRECTION"}:
         operation_text = f"{action}（开平待确认）"
@@ -34,46 +33,56 @@ def render_event(event: TradeEvent, settings: Settings) -> str:
         operation_text = f"{action}（{direction}）"
     quote_asset = event.quote_asset or "USDT"
     notional_value = event.executed_qty * event.avg_price
-    return chr(10).join(
-        [
-            f"【{settings.trader_name}】{action}提醒",
-            f"交易员：{settings.trader_name}",
-            f"交易对：{event.symbol}",
-            f"操作方向：{operation_text}",
-            f"成交价格：{decimal_text(event.avg_price)} {quote_asset}",
-            f"成交数量：{decimal_text(event.executed_qty)}",
-            f"成交价值：{decimal_text(notional_value)} {quote_asset}",
-            f"订单类型：{event.order_type}",
-            f"已实现盈亏：{decimal_text(event.total_pnl)} {quote_asset}",
-            f"操作时间：{_format_order_time(event.operation_time, settings.timezone)}",
-            f"项目 ID：{settings.portfolio_id}",
-            "数据源：币安网页公开最新操作记录（只读）",
-        ]
-    )
+    subject = f"【币安实盘提醒】{settings.trader_name} · {event.symbol} · {action}"
+    body = "\n".join([
+        f"交易员：{settings.trader_name}",
+        f"交易对：{event.symbol}",
+        f"操作方向：{operation_text}",
+        f"成交价格：{decimal_text(event.avg_price)} {quote_asset}",
+        f"成交数量：{decimal_text(event.executed_qty)}",
+        f"成交价值：{decimal_text(notional_value)} {quote_asset}",
+        f"订单类型：{event.order_type}",
+        f"已实现盈亏：{decimal_text(event.total_pnl)} {quote_asset}",
+        f"操作时间：{_format_order_time(event.operation_time, settings.timezone)}",
+        f"项目 ID：{settings.portfolio_id}",
+        "数据源：币安网页公开最新操作记录（只读）",
+        "",
+        "注意：公开记录不保证零延迟；单向持仓模式可能无法判断开仓/平仓。",
+    ])
+    return subject, body
 
 
-class TelegramNotifier:
+class GmailNotifier:
     def __init__(self, settings: Settings, *, timeout: float = 20) -> None:
         self.settings = settings
         self.timeout = timeout
 
-    def send_telegram(self, event: TradeEvent) -> None:
-        url = (
-            "https://api.telegram.org/bot"
-            f"{self.settings.telegram_bot_token}/sendMessage"
-        )
-        encoded = urllib.parse.urlencode(
-            {
-                "chat_id": self.settings.telegram_chat_id,
-                "text": render_event(event, self.settings),
-                "disable_web_page_preview": "true",
-            }
-        ).encode("utf-8")
-        request = urllib.request.Request(url=url, data=encoded, method="POST")
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            result = json.loads(response.read().decode("utf-8"))
-        if not isinstance(result, dict) or result.get("ok") is not True:
-            description = (
-                result.get("description") if isinstance(result, dict) else "响应无效"
+    def send_gmail(self, event: TradeEvent) -> None:
+        message = EmailMessage()
+        message["From"] = self.settings.gmail_user
+        message["To"] = self.settings.gmail_to
+        message["Subject"], message.set_content(render_event(event, self.settings)[1])
+        with smtplib.SMTP_SSL(
+            "smtp.gmail.com", 465, timeout=self.timeout
+        ) as server:
+            server.login(
+                self.settings.gmail_user, self.settings.gmail_app_password
             )
-            raise RuntimeError(f"Telegram 发送失败：{description}")
+            server.send_message(message)
+
+    def send_test(self) -> None:
+        message = EmailMessage()
+        message["From"] = self.settings.gmail_user
+        message["To"] = self.settings.gmail_to
+        message["Subject"] = "【币安实盘监控】Gmail 通知测试"
+        message.set_content(
+            "Gmail 通知配置测试成功。\n\n"
+            "这是测试邮件，不代表币安接口已经验证或实盘监控已经启动。"
+        )
+        with smtplib.SMTP_SSL(
+            "smtp.gmail.com", 465, timeout=self.timeout
+        ) as server:
+            server.login(
+                self.settings.gmail_user, self.settings.gmail_app_password
+            )
+            server.send_message(message)
