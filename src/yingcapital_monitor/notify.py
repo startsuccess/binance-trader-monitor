@@ -61,7 +61,8 @@ class GmailNotifier:
         message = EmailMessage()
         message["From"] = self.settings.gmail_user
         message["To"] = self.settings.gmail_to
-        message["Subject"], message.set_content(render_event(event, self.settings)[1])
+        message["Subject"] = render_event(event, self.settings)[0]
+        message.set_content(render_event(event, self.settings)[1])
         with smtplib.SMTP_SSL(
             "smtp.gmail.com", 465, timeout=self.timeout
         ) as server:
