@@ -1,10 +1,12 @@
 name: Monitor public operation records
 
 on:
+  schedule:
+    - cron: "*/5 * * * *"
   workflow_dispatch:
     inputs:
       test_notification:
-        description: "发送一条 Telegram 测试通知"
+        description: "发送一封 Gmail 测试邮件"
         required: false
         default: false
         type: boolean
@@ -58,8 +60,9 @@ jobs:
           TRADERS_CONFIG_PATH: "traders.json"
           MONITOR_TIMEZONE: "America/New_York"
           MONITOR_STATE_DIR: ".runtime"
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          GMAIL_TO: ${{ secrets.GMAIL_TO }}
           PYTHONPATH: "src"
         run: python -m yingcapital_monitor
 
