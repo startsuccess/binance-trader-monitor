@@ -1,0 +1,18 @@
+{
+  "version": 3,
+  "portfolio_id": "5300231732463629056",
+  "initialized": true,
+  "initialized_at": "2026-12-31T16:59:46+08:00",
+  "updated_at": "2026-12-31T16:59:46+08:00",
+  "last_order_time": 1798621207029,
+  "latest_order_fingerprint": "abcfb91aea968a0a0a815ab469c033e19738b83c8a9e31569b5bf0a36507c724",
+  "api_index_value": "1798129201580",
+  "seen_order_fingerprints": [
+    "abcfb91aea968a0a0a815ab469c033e19738b83c8a9e31569b5bf0a36507c724",
+    "feb4d4bb661f37fcac0a173b84e74f940ac5fa78b3241907be4c4affdda5c27e",
+    "61f695ab75c0f4c6229b4674569632097b9a1af763377cce4209ee695442019f",
+    "99f3fd3b7d177beab96d46070a75da6fa3a4c14dfcb13e50681a4af83d8df3a4",
+    "2a1770d9dcbcdf018b669ec12b15803942382b1919c1cbbcb4b2043bdf2fc36b"
+  ],
+  "pending": []
+}
